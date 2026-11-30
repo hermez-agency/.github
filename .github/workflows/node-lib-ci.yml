@@ -1,0 +1,54 @@
+# Reusable CI for the npm libraries of the organisation: typecheck, lint,
+# tests, build, then a dry pack of the package.
+#
+# Call it from a repository:
+#
+#   jobs:
+#     ci:
+#       uses: hermez-agency/.github/.github/workflows/node-lib-ci.yml@main
+#
+# Every input is optional.
+name: Node library CI
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version used to run the checks
+        type: string
+        default: "22"
+      test-command:
+        description: Command that runs the tests
+        type: string
+        default: pnpm run test
+      extra-command:
+        description: Optional shell commands run after the build (size budget, dist checks...)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: ${{ inputs.test-command }}
+      - run: pnpm run build
+
+      - name: Extra checks
+        if: inputs.extra-command != ''
+        run: ${{ inputs.extra-command }}
+
+      # Check the published package actually holds what it advertises
+      - run: pnpm pack --pack-destination "$RUNNER_TEMP"
